@@ -59,10 +59,42 @@ whatsapp_ok, whatsapp_message = server_status()
 with st.container(horizontal=True, gap="small"):
     for label, ok in [("WhatsApp server", whatsapp_ok),
                       ("Gemini", config.is_set("gemini_api_key")),
-                      ("Voice notes", config.is_set("groq_api_key")),
+                      ("AI replies & voice", config.is_set("groq_api_key")),
                       ("Google Calendar", config.is_set("google_service_account")),
                       ("Email alerts", all(config.is_set(k) for k in ("smtp_host", "smtp_user", "smtp_password")))]:
         st.badge(label, icon=":material/check:" if ok else ":material/close:", color="green" if ok else "orange")
+
+# ----------------------------------------------------------------- conversation engine
+MODES = {"hybrid": "Hybrid (recommended)", "ai": "AI agent", "classic": "Classic step-by-step"}
+MODE_HELP = {
+    "hybrid": "AURA's trained models understand each message, its step-by-step engine decides what happens (calendar, "
+              "opening hours, summary, a clear yes before booking), and one AI call per message writes the reply "
+              "naturally in Roman Urdu or English, answering side questions too. Fast, and fits the free AI tiers "
+              "(about 8 messages a minute on Groq's free plan). Every reply is checked against the engine's facts.",
+    "ai": "The AI holds the whole conversation and books through AURA's checked tools. The most free-form, but it "
+          "needs 1-3 AI calls per message: on Groq's free plan that is only 2-3 messages a minute, so use it with a "
+          "paid (Developer) Groq plan.",
+    "classic": "Fixed questions step by step (service, day, time, name, the owner's questions). AURA's trained "
+               "models understand the messages; the AI only helps with unclear ones.",
+}
+
+
+def save_mode():
+    mode = st.session_state.pf_mode
+    if mode in MODES and mode != config.get("conversation_mode"):
+        config.save({"conversation_mode": mode})
+        ui.flash(f"Customers now talk to: {MODES[mode]}.")
+
+
+with st.container(border=True):
+    st.subheader("How AURA talks to customers", icon=":material/forum:")
+    mode = config.get("conversation_mode") if config.get("conversation_mode") in MODES else "hybrid"
+    st.segmented_control("Conversation engine", list(MODES), format_func=lambda m: MODES[m], default=mode, required=True,
+                         key="pf_mode", on_change=save_mode)
+    st.caption(MODE_HELP[mode])
+    if mode != "classic" and not (config.is_set("groq_api_key") or config.is_set("gemini_api_key")):
+        st.warning("No Groq or Gemini key is saved, so customers get the classic engine until one is added below.",
+                   icon=":material/warning:")
 
 left, right = st.columns(2, gap="medium")
 
@@ -103,16 +135,25 @@ with right.container(border=True):
 
 # ----------------------------------------------------------------- Groq / Whisper
 with left.container(border=True):
-    st.subheader("Voice notes (Groq Whisper)", icon=":material/mic:")
+    st.subheader("Groq: AI replies and voice notes", icon=":material/mic:")
     st.markdown(f"API key: {saved_or_missing('groq_api_key')}")
+    st.caption("One free Groq key for two things: the chat model writes AURA's natural replies (small talk, price "
+               "questions, English replies) and Whisper reads voice notes. If Groq is busy or not set, AURA uses "
+               "Gemini, then its own fixed replies.")
     with st.form(f"pf_groq_{version}", border=False):
         key = secret_input(st, "API key", "groq_api_key", "console.groq.com → API Keys (free).")
-        model = st.text_input("Whisper model", config.get("whisper_model"), max_chars=80, required=True,
+        c1, c2 = st.columns(2)
+        chat_model = c1.text_input("Chat model (AI replies)", config.get("chat_model"), max_chars=80, required=True,
+                                   help="openai/gpt-oss-120b is recommended: in our tests it wrote good Roman Urdu "
+                                        "and English and didn't invent facts.")
+        model = c2.text_input("Whisper model", config.get("whisper_model"), max_chars=80, required=True,
                               help="whisper-large-v3 is recommended: it also supports the English fallback.")
         save = st.form_submit_button("Save", type="primary", icon=":material/save:")
     if save:
         errors, values = [], {}
         name, error = validation.model_name(model, "Whisper model")
+        errors += [error] if error else []
+        chat_name, error = validation.model_name(chat_model, "Chat model")
         errors += [error] if error else []
         if key.strip():
             value, error = validation.api_key(key, "Groq API key")
@@ -120,8 +161,10 @@ with left.container(border=True):
             values["groq_api_key"] = value
         if not errors:
             ok, message = check_groq(values.get("groq_api_key") or None, name)
+            if ok:
+                ok, message = check_groq(values.get("groq_api_key") or None, chat_name)
             if ok or not (values.get("groq_api_key") or config.is_set("groq_api_key")):
-                finish({**values, "whisper_model": name}, "Voice note settings saved.")
+                finish({**values, "whisper_model": name, "chat_model": chat_name}, "Groq settings saved.")
             errors.append(f"Not saved: {message}")
         show_errors(errors)
     check_button("Check Groq", "pf_check_groq", check_groq)

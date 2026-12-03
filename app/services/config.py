@@ -33,6 +33,8 @@ CACHE_SECONDS = 5           # dashboard changes reach the server within this tim
 DEFAULTS = {
     "gemini_model": "gemini-3.5-flash-lite",
     "whisper_model": "whisper-large-v3",
+    "chat_model": "openai/gpt-oss-120b",           # Groq model that writes AURA's natural replies
+    "conversation_mode": "hybrid",   # "hybrid": models + flows + AI voice; "ai": AI agent; "classic": step by step
     "smtp_port": "587",
 }
 SECRETS = {"gemini_api_key", "groq_api_key", "smtp_password", "google_service_account", "admin_password_hash",

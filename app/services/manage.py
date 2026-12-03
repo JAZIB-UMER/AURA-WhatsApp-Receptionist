@@ -75,6 +75,25 @@ def delete_conversation(business: dict, phone: str) -> int:
     return deleted
 
 
+def delete_business(business: dict) -> dict:
+    """Admin: delete a business for good. Unlinks its WhatsApp (WAHA session), forgets its customers'
+    conversations in progress (Redis), then deletes all its data. Events already in the owner's Google
+    Calendar are left alone. Scheduled reminders find no booking any more and send nothing.
+    Returns {"deleted": bool, "whatsapp": True / False / None (no WhatsApp linked)}."""
+    bid = business["id"]
+    unlinked = None
+    if business.get("whatsapp_session"):
+        unlinked, _ = whatsapp.delete_session(business["whatsapp_session"])
+    try:
+        from app.services.state import r
+        for pattern in (f"session:{bid}:*", f"lastreply:{bid}:*", f"ai:{bid}:*", f"lang:{bid}:*"):
+            for key in r.scan_iter(pattern):
+                r.delete(key)
+    except Exception as e:                       # Redis down: the data is deleted anyway
+        print(f"[Dashboard] Could not clear conversations in progress: {e}")
+    return {"deleted": db.delete_business(bid), "whatsapp": unlinked}
+
+
 def check_calendar(business: dict):
     """(ok, message) — can AURA read this business's Google Calendar?"""
     calendar = business.get("calendar_id")

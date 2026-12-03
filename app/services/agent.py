@@ -1,9 +1,13 @@
-"""AURA conversation agent.
+"""AURA conversation agent: process_message() answers every customer message.
 
 Every message is handled for ONE business (its services, prices, hours, custom
 questions, calendar and WhatsApp number come from the dashboard).
 
-Design (the pattern used by production booking assistants):
+In AI mode (the default) the AI agent in assistant.py holds the conversation. This module is the
+"classic" step-by-step engine, used in classic mode and whenever no AI is reachable, and it holds the
+booking code both engines share (place_booking).
+
+Classic design (the pattern used by production booking assistants):
   * Slot filling   — ask only for what is still missing; validate date/time as soon as known.
   * Confirm first  — show a summary and wait for "haan" before booking, cancelling or moving.
   * Disambiguate   — with several bookings, list them and let the customer pick
@@ -11,11 +15,14 @@ Design (the pattern used by production booking assistants):
   * Context        — AURA remembers what it is waiting for (state["pending"]).
   * Fallback       — after 3 messages it can't understand, the owner is alerted.
 """
+import contextvars
 import json
 import re
+import time
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
-from app.services import customer_mail, db, intent_model
+from app.services import config, customer_mail, db, intent_model
 from app.services.business import (
     DEFAULT_DURATION, duration_for, format_price, free_slots, free_windows, hours_text, is_open_day, match_service,
     nearest, overlaps, price_list_message, services_text, similar_services, suggest, suggestion_text,
@@ -24,8 +31,11 @@ from app.services.business import (
 from app.services.calendar import book_appointment, cancel_appointment, get_busy
 from app.services.datetime_parser import PKT, WEEKDAYS, describe, parse_date, parse_time
 from app.services.escalation import REPEAT_WINDOW_HOURS, escalate, wants_human
+from app.services.llm import converse, offline as llm_offline, to_english
+from app.services.responder import ANSWER as ANSWER_MARK
+from app.services.language import detect as detect_language
 from app.services.nlu import (
-    chat_reply, confirmation_meaning, extract_details, gemini_service, has_greeting_word, understand_message,
+    confirmation_meaning, extract_details, gemini_service, has_greeting_word, understand_message,
 )
 from app.services.questions import check_answer, prompt as question_prompt
 from app.services.reminder import (
@@ -40,7 +50,8 @@ MAX_FAILED_TURNS = 3
 
 # Phrases that mean "stop this booking" while AURA is asking questions.
 STOP_PHRASES = ("cancel", "rehne do", "rehnay do", "rehny do", "nahi chahiye", "nai chahiye",
-                "nhi chahiye", "chodo", "chhoro", "chor do", "stop", "kuch nahi")
+                "nhi chahiye", "chodo", "chhoro", "chor do", "stop", "kuch nahi",
+                "never mind", "nevermind", "forget it", "not interested")
 
 YES_WORDS = {"haan", "han", "haa", "ha", "hn", "ji", "jee", "g", "yes", "yeah", "yep", "ok", "okay", "okk", "theek",
              "thik", "confirm", "confirmed", "bilkul", "sahi", "done", "kardo", "krdo", "karden", "krden", "kardein",
@@ -127,6 +138,13 @@ def _question(field: str, business: dict, services: list, state: "dict | None" =
     if field == "email":
         return question_prompt(customer_mail.EMAIL_QUESTION)
     return question_prompt(business["custom_questions"][int(field[1:])])   # owner's question "q0", "q1", ...
+
+
+def _short_question(field: str, business: dict, services: list, state: "dict | None" = None) -> str:
+    """The question again after a chatty reply, without repeating the whole service list."""
+    if field == "service" and services:
+        return "*Kaunsi service book karein?*"
+    return _question(field, business, services, state)
 
 
 SALAM_RE = re.compile(r"sala+m|slam|aslam|assalam|alaik|alaykum|\baoa\b|a\.o\.a", re.IGNORECASE)
@@ -226,7 +244,8 @@ def _is_ack(message: str) -> bool:
 NOT_NAME_WORDS = YES_WORDS | NO_WORDS | ACK_WORDS | {
     "hi", "hello", "hey", "salam", "salaam", "aoa", "assalam", "walaikum", "thanks", "thank", "shukriya",
     "please", "plz", "pls", "kya", "what", "why", "kyun", "hmm", "test", "check", "karein", "kro", "karo",
-    "ab", "abhi", "batao", "bataen", "sorry", "bye", "naam", "name", "mera", "my", "is", "hai"}
+    "ab", "abhi", "batao", "bataen", "sorry", "bye", "naam", "name", "mera", "my", "is", "hai",
+    "hain", "hein", "hen", "hy", "boht", "bohat", "bahut", "very", "too", "much", "rate", "rates", "price", "prices"}
 
 
 def _looks_like_name(text: str) -> bool:
@@ -241,20 +260,83 @@ SMALL_TALK_RE = re.compile(r"\b(kya|kia|kiya)\s*(haal|hal|hall)\b|\b(kaise|kese|
                            r"\bhow\s*(are|r)\s*(you|u)\b|\bkhair(iyat|iat)\b|\bsab\s*(theek|thik|khair)\b|"
                            r"\bwhat'?s\s*up\b|\bkya\s*scene\b", re.IGNORECASE)
 
+# "too much costly", "mehenga hai", "discount milega?": answered by the AI with the real price list
+OBJECTION_RE = re.compile(r"\b(costly|expensive|pricey|over\s*priced|mehe?n?g[aie]|mehang[aie]|mhng[aie]|"
+                          r"zyada|ziada|zaida|zayada|ziyada|zada|high|too\s*much|afford|discount|sast[aie]|cheap|"
+                          r"cheaper|budget|rate\s*kam|price\s*kam|kam\s*(kar|kr|ho|karo|karein|kren))\b", re.IGNORECASE)
+
+# "haircut karwana hai", "pedicure chahiye", "I want / need a haircut", "book karna hai": the customer wants it
+WANTS_RE = re.compile(r"\b(karwa\w*|krwa\w*|karna|karni|krna|krni|chahiye|chahye|chahta|chahti|lena|leni|"
+                      r"book\w*|appointment|want|need|would\s*like)\b", re.IGNORECASE)
+
+_LANG = contextvars.ContextVar("aura_customer_language", default="ur")   # 'ur' / 'en' of the current customer
+LANG_TTL = 7 * 86400
+
+
+_DEFER = contextvars.ContextVar("aura_defer_side_answers", default=False)   # hybrid mode: see responder.py
+
+
+def chat_reply(message: str, business: dict, services: list, state: "dict | None" = None):
+    """The AI's natural reply (small talk, objections, side questions) in the customer's language, from the
+    business's real facts and what has been chosen so far. None if no AI is available.
+    Hybrid mode: returns the [[ANSWER]] marker instead; the one rewrite call at the end writes it."""
+    if _DEFER.get():
+        return ANSWER_MARK
+    c = (state or {}).get("collected") or {}
+    progress = ", ".join(f"{k}: {v}" for k, v in (("service", c.get("service")),
+                                                  ("day", c.get("date") and describe(c["date"], "12:00").split(",")[0]),
+                                                  ("time", c.get("time") and _clock(c["time"]))) if v)
+    if state and state.get("intent") in FLOW and not state.get("pending"):
+        missing = get_missing_fields(state, business)
+        if missing:                    # so the AI's reply leads into the question AURA repeats after it
+            waiting = {"service": "which service", "date": "which day", "time": "what time", "name": "their name",
+                       "email": "their email (optional)"}.get(missing[0], "an answer to the owner's question")
+            progress = (f"{progress}; " if progress else "") + \
+                f"AURA asks for {waiting} right after your reply"
+    return converse(message, business, "; ".join(line.lstrip("• ") for line in services_text(services).splitlines()),
+                    hours_text(business), lang=_LANG.get(), progress=progress)
+
+
+def chat_reply_now(message: str, business: dict, services: list, lang: str = "ur"):
+    """chat_reply without hybrid deferral (the hybrid voice's fallback for the [[ANSWER]] part)."""
+    token = _LANG.set(lang)
+    try:
+        return converse(message, business,
+                        "; ".join(line.lstrip("• ") for line in services_text(services).splitlines()),
+                        hours_text(business), lang=lang)
+    finally:
+        _LANG.reset(token)
+
+
 QUESTION_RE = re.compile(r"\?|\b(kya|kia|kahan|kahaan|kaise|kesay|kitn[aie]|kab|kaun|kon|what|where|when|how|why|"
                          r"do\s+you|can\s+i|is\s+there|are\s+there)\b", re.IGNORECASE)
 
 
 def _answer_aside(state, business, services, phone, message, then: str):
-    """A question in the middle of a booking ("parking hai?"): answer it naturally (Gemini, business facts
-    only), then repeat what AURA is waiting for. None if Gemini can't answer it."""
-    reply = chat_reply(message, business["name"], business.get("business_type") or "",
-                       "; ".join(line.lstrip("• ") for line in services_text(services).splitlines()),
-                       hours_text(business))
+    """A question or remark in the middle of a booking ("parking hai?", "too much costly"): answer it
+    naturally (AI, business facts only), then repeat what AURA is waiting for. None if no AI can answer."""
+    reply = chat_reply(message, business, services, state)
     if not reply:
         return None
     save_state(business["id"], phone, state)
-    return f"{reply}\n\n{then}"
+    return f"{_without_own_question(reply)}\n\n{then}"
+
+
+# The AI sometimes ends with its own "Aap kaunsi service lena chahenge?" / "aapka naam bata dijiye" although AURA
+# asks right after it: drop that ending so the customer isn't asked twice.
+ASKS_RE = re.compile(r"\?\s*$|\b(batayein|bataein|bata\s*(dijiye|dein|den|do)|tell\s*us|let\s*us\s*know|"
+                     r"may\s*we\s*(have|know)|chahenge|chahein\s*ge|would\s*you\s*like)\b", re.IGNORECASE)
+
+
+def _without_own_question(reply: str) -> str:
+    sentences = re.split(r"(?<=[.!?;])\s+", reply.strip())
+    while len(sentences) > 1 and ASKS_RE.search(sentences[-1]):
+        sentences.pop()
+    if len(sentences) == 1 and ASKS_RE.search(sentences[0]):     # "Theek hai, koi jaldi nahi, naam bata dijiye."
+        parts = sentences[0].rsplit(",", 1)
+        if len(parts) == 2 and ASKS_RE.search(parts[1]) and not ASKS_RE.search(parts[0]):
+            sentences = [parts[0].rstrip() + "."]
+    return " ".join(sentences)
 
 
 def _plain_name(text: str) -> bool:
@@ -453,6 +535,10 @@ def collect_field(state: dict, message: str, business: dict, services: list):
     c = state["collected"]
     before = dict(c)
 
+    if (asked in ("email", "name") or asked.startswith("q")) and \
+            ("?" in message or SMALL_TALK_RE.search(message) or OBJECTION_RE.search(message)):
+        return state, False                        # "address kya hai?" is not their age: answered as a side question
+
     if asked == "email":                           # optional: an email address, or 'skip'
         answer, problem = check_answer(customer_mail.EMAIL_QUESTION, message)
         if problem:
@@ -495,6 +581,9 @@ def collect_field(state: dict, message: str, business: dict, services: list):
         c["date"] = details["date"]
     if details["time"] and (asked == "time" or not c["time"]):
         c["time"] = details["time"]
+
+    if not name_asked and not c["name"] and details.get("name"):
+        c["name"] = details["name"]                # "naam Bilal Ahmed hai" said early: kept, not asked again later
 
     if asked == "name" and not c["name"]:
         if plain_name:                             # "jazib umer" -> "Jazib Umer" (the model may tag one word)
@@ -610,7 +699,10 @@ def _reply_key(business_id: int, phone: str) -> str:
 
 def _loop_guard(business: dict, phone: str, message: str, reply: str, in_progress: bool) -> str:
     """If AURA keeps sending the same reply while a request is in progress (a bug, a broken calendar,
-    a question the customer can't answer), break out instead of repeating it forever."""
+    a question the customer can't answer), break out instead of repeating it forever.
+    (A reply that answers the customer's own remark, [[ANSWER]] in Hybrid mode, is a conversation, not a loop.)"""
+    if ANSWER_MARK in reply:
+        return reply
     key = _reply_key(business["id"], phone)
     try:
         last = json.loads(redis_client.get(key) or "{}")
@@ -629,16 +721,125 @@ def _loop_guard(business: dict, phone: str, message: str, reply: str, in_progres
 
 
 def process_message(business: dict, phone: str, message: str) -> str:
-    """Answer one customer message. Wraps _respond() with the two safety nets: a restart word that
-    always works, and a breaker for replies stuck in a loop."""
+    """Answer one customer message (one at a time per customer, so two quick messages can't both book).
+
+    AI mode (Admin -> Platform settings, the default): the AI agent (assistant.py) holds the conversation and
+    does bookings through checked tools. The classic step-by-step engine below answers instead when no AI is
+    reachable, when a classic conversation is still in progress, and in classic mode."""
+    with _one_at_a_time(business["id"], phone):
+        return _process(business, phone, message)
+
+
+def _process(business: dict, phone: str, message: str) -> str:
+    from app.services import assistant            # (assistant imports this module)
     bid = business["id"]
-    if RESTART_RE.match(message or ""):
+    lang = _customer_language(bid, phone, message)
+    restart = bool(RESTART_RE.match(message or ""))
+    if restart:
         clear_state(bid, phone)
         redis_client.delete(_reply_key(bid, phone))
-        return f"Theek hai, nayi shuruaat! 🙂\n\n{HELP_MENU}"
-    before = get_state(bid, phone)
-    in_progress = bool(before.get("intent") or before.get("pending"))
-    return _loop_guard(business, phone, message, _respond(business, phone, message), in_progress)
+        assistant.forget(bid, phone)
+
+    mode = config.get("conversation_mode")
+    if mode == "classic" or not assistant.configured():
+        return _classic(business, phone, message, lang, restart)
+    if mode != "ai":
+        return _hybrid(business, phone, message, lang, restart)
+
+    # AI agent mode
+    if assistant.available():
+        if len(message.split()) <= 4:
+            reminder_reply = handle_confirmation(business, phone, message)     # "haan" / "cancel" to a reminder
+            if reminder_reply:
+                assistant.remember(bid, phone, message, reminder_reply)
+                return reminder_reply
+        reply = assistant.respond(business, phone, message, lang)
+        if reply:
+            clear_state(bid, phone)        # the AI has taken over again (it knows any fallback messages too)
+            return reply
+    # No AI answered this message (rate limit, network). A clear yes to details the AI already showed is
+    # carried out in code; anything else gets the classic engine, without AI calls so it answers at once.
+    reply = assistant.confirm_without_ai(business, phone, message, lang)
+    if reply:
+        return reply
+    print("[AURA] No AI answered; the classic engine replies to this message")
+    with llm_offline():
+        reply = _classic(business, phone, message, lang, restart)
+    assistant.remember(bid, phone, message, reply)                          # the AI knows it when it's back
+    return reply
+
+
+def _hybrid(business: dict, phone: str, message: str, lang: str, restart: bool) -> str:
+    """Hybrid (CALM-style), the default: AURA's trained models understand, the step-by-step engine decides and
+    checks everything, and ONE AI call gives its reply a natural voice (responder.py)."""
+    from app.services import responder
+    if restart:
+        responder.forget(business["id"], phone)
+    if not responder.available():                   # no AI answering: the engine's own reply, at once
+        with llm_offline():
+            prepared = _classic(business, phone, message, lang, restart, translate=False)
+    else:
+        token = _DEFER.set(True)
+        try:
+            prepared = _classic(business, phone, message, lang, restart, translate=False)
+        finally:
+            _DEFER.reset(token)
+    return responder.naturalize(business, phone, message, prepared, lang)
+
+
+def _classic(business: dict, phone: str, message: str, lang: str, restart: bool, translate: bool = True) -> str:
+    """The step-by-step engine, with its two safety nets: a restart word that always works, and a breaker
+    for replies stuck in a loop. English customers get its reply translated (unless translate=False)."""
+    bid = business["id"]
+    token = _LANG.set(lang)
+    try:
+        if restart:
+            reply = f"Theek hai, nayi shuruaat! 🙂\n\n{HELP_MENU}"
+        else:
+            before = get_state(bid, phone)
+            in_progress = bool(before.get("intent") or before.get("pending"))
+            reply = _loop_guard(business, phone, message, _respond(business, phone, message), in_progress)
+    finally:
+        _LANG.reset(token)
+    if lang != "en" or not translate:
+        return reply
+    return to_english(reply, keep=[s["name"] for s in db.list_services(bid)])   # the owner's service names, as typed
+
+
+@contextmanager
+def _one_at_a_time(business_id: int, phone: str):
+    """Messages from one customer are answered in order, never two at once (waits up to ~45 s)."""
+    key, locked = f"busy:{business_id}:{phone}", False
+    try:
+        for _ in range(150):
+            if redis_client.set(key, "1", nx=True, ex=90):
+                locked = True
+                break
+            time.sleep(0.3)
+    except Exception as e:                          # Redis down: answer anyway
+        print(f"[AURA] Could not take the conversation lock: {e}")
+    try:
+        yield
+    finally:
+        if locked:
+            try:
+                redis_client.delete(key)
+            except Exception:
+                pass
+
+
+def _customer_language(bid: int, phone: str, message: str) -> str:
+    """'en' or 'ur': this message's language, else the one this customer used last (remembered a week)."""
+    key = f"lang:{bid}:{phone}"
+    found = detect_language(message)
+    try:
+        if found:
+            redis_client.setex(key, LANG_TTL, found)
+            return found
+        stored = redis_client.get(key)
+        return str(stored) if stored in ("en", "ur") else "ur"
+    except Exception:                              # Redis down: answer in this message's language or Urdu
+        return found or "ur"
 
 
 def _respond(business: dict, phone: str, message: str) -> str:
@@ -687,10 +888,18 @@ def _respond(business: dict, phone: str, message: str) -> str:
         return _list_my_bookings(state, business, phone)
     if SMALL_TALK_RE.search(message) and len(message.split()) <= 8:
         save_state(bid, phone, state)
-        reply = chat_reply(message, business["name"], business.get("business_type") or "",
-                           "; ".join(line.lstrip("• ") for line in services_text(services).splitlines()),
-                           hours_text(business)) or "Alhamdulillah, hum theek hain! 😊"
-        return f"{reply}\n\n{HELP_MENU}"
+        reply = chat_reply(message, business, services, state)
+        return f"{reply}\n\n{MENU_OPTIONS}" if reply else f"Alhamdulillah, hum theek hain! 😊\n\n{HELP_MENU}"
+    if OBJECTION_RE.search(message) and services:
+        reply = chat_reply(message, business, services, state)
+        if reply:
+            if match_service(message, services) and WANTS_RE.search(message):
+                # "haircut karwana tha lekin rates zyada hain": answer the worry AND start that booking
+                details = extract_details(message, use_gemini=False)
+                booking = _start_booking("book_appointment", details, state, business, services, phone, message)
+                return f"{reply}\n\n{booking}"
+            save_state(bid, phone, state)
+            return reply
     if SERVICES_QUESTION.search(message) and not match_service(message, services) and len(message.split()) <= 8:
         save_state(bid, phone, state)
         if not services:
@@ -709,12 +918,10 @@ def _respond(business: dict, phone: str, message: str) -> str:
         intent, state["confidence"] = "book_appointment", "medium"
 
     if state["confidence"] == "low" or intent in ("unknown", "other"):
-        reply = chat_reply(message, business["name"], business.get("business_type") or "",
-                           "; ".join(line.lstrip("• ") for line in services_text(services).splitlines()),
-                           hours_text(business))
+        reply = chat_reply(message, business, services, state)
         if reply:
             save_state(bid, phone, state)
-            return f"{reply}\n\n{HELP_MENU}"
+            return f"{reply}\n\n{MENU_OPTIONS}"
         return _fail(state, business, phone, message,
                      f"Sorry, mujhe samajh nahi aaya. {HELP_MENU}")
 
@@ -851,7 +1058,13 @@ def _handle_pending(state, business, services, phone, message) -> str:
         if _is_plain_greeting(message):
             save_state(bid, phone, state)
             return "Walaikum Assalam!\n\n" + _summary(state, business, services)
-        # The rules didn't settle it ("ye wala nahi, koi aur dikhao", "chalo set karo"): ask Gemini what it means.
+        if OBJECTION_RE.search(message):           # "itna mehenga?" at the summary: answer, keep waiting
+            then = ("Booking confirm karni ho toh *yes* likhein, ya batayein kya change karna hai."
+                    if p["type"] == "confirm_booking" else what_to_change)
+            answered = _answer_aside(state, business, services, phone, message, then)
+            if answered:
+                return answered
+        # The rules didn't settle it ("ye wala nahi, koi aur dikhao", "chalo set karo"): ask the AI what it means.
         meaning = confirmation_meaning(message)
         if meaning.get("meaning") == "yes" and p["type"] == "confirm_booking":
             state["pending"] = None
@@ -991,14 +1204,19 @@ def _continue_flow(state, business, services, phone, message) -> str:
         return f"{timings_line(business)}\n\n" + _question(missing[0], business, services, state)
 
     state, got_it = collect_field(state, message, business, services)
-    if not got_it and (QUESTION_RE.search(message) or SMALL_TALK_RE.search(message)) \
-            and not state.get("question_problem"):
-        missing = get_missing_fields(state, business)
-        answered = _answer_aside(state, business, services, phone, message,
-                                 _question(missing[0], business, services, state))
-        if answered:
-            return answered
     if not got_it:
+        missing = get_missing_fields(state, business)
+        choices = similar_services(message, services) if missing[0] == "service" and services else []
+        if len(choices) < 2 and (not state.get("question_problem") or missing[0] == "name"):
+            # Not an answer to the question: reply like a person (AI, business facts only), then ask again.
+            # The fixed replies below are only used when no AI is available.
+            hint = state.pop("question_problem", None)
+            answered = _answer_aside(state, business, services, phone, message,
+                                     _short_question(missing[0], business, services, state))
+            if answered:
+                return answered
+            if hint:
+                state["question_problem"] = hint
         missing = get_missing_fields(state, business)
         if missing[0] == "service" and services:
             options = similar_services(message, services)
@@ -1073,6 +1291,34 @@ def _summary(state, business, services) -> str:
     return f"{head}\n" + "\n".join(lines) + "\n\nReply *yes* — ya batayein kya change karna hai."
 
 
+def place_booking(business: dict, phone: str, name: str, service: str, date_iso: str, time_hm: str,
+                  duration: int, answers: dict, email, reschedule_of=None):
+    """Make a checked booking real (used by both conversation engines): Google Calendar event, database row,
+    the old booking moved when rescheduling, reminders, the customer's confirmation email.
+    Returns (booking, moved_from, emailed), or None if the calendar refused it (nothing is saved then)."""
+    bid = business["id"]
+    notes = "\n".join(f"{q} {a}" for q, a in answers.items() if a)
+    result = book_appointment(name=name, service=service, date=date_iso, time=time_hm, phone=phone,
+                              calendar_id=business.get("calendar_id"), duration=duration, notes=notes)
+    if not result["success"]:
+        return None
+    booking_id = db.create_booking(bid, phone, name, service, date_iso, time_hm, duration, result["event_id"],
+                                   answers, customer_email=email)
+    moved_from = None
+    if reschedule_of:
+        old = db.get_booking(reschedule_of)
+        if old and old["status"] in ("booked", "confirmed"):
+            if old.get("event_id"):
+                cancel_appointment(old["event_id"], business.get("calendar_id"))
+            db.set_booking_status(reschedule_of, "rescheduled")
+            cancel_reminders(reschedule_of)
+            moved_from = old
+    schedule_reminders(booking_id)
+    booking = db.get_booking(booking_id)
+    emailed = customer_mail.booking_confirmed(business, booking, moved_from=moved_from)
+    return booking, moved_from, emailed
+
+
 def _finalize(state, business, services, phone) -> str:
     bid = business["id"]
     c = state["collected"]
@@ -1094,32 +1340,12 @@ def _finalize(state, business, services, phone) -> str:
     duration = _duration(state, services)
     questions = business.get("custom_questions") or []
     answers = {q["question"]: a for q, a in zip(questions, state.get("answers") or [])}
-    notes = "\n".join(f"{q} {a}" for q, a in answers.items() if a)
-
-    result = book_appointment(name=c["name"], service=c["service"], date=c["date"], time=c["time"],
-                              phone=phone, calendar_id=business.get("calendar_id"),
-                              duration=duration, notes=notes)
-    if not result["success"]:
+    placed = place_booking(business, phone, c["name"], c["service"], c["date"], c["time"], duration, answers,
+                           c.get("email"), reschedule_of=state.get("reschedule_of"))
+    if placed is None:
         return _calendar_down(state, business, phone)     # owner gets the request; customer isn't stuck
-
-    booking_id = db.create_booking(bid, phone, c["name"], c["service"], c["date"], c["time"],
-                                   duration, result["event_id"], answers, customer_email=c.get("email"))
-
-    moved_from = None
-    old_id = state.get("reschedule_of")
-    if old_id:
-        old = db.get_booking(old_id)
-        if old and old["status"] in ("booked", "confirmed"):
-            if old.get("event_id"):
-                cancel_appointment(old["event_id"], business.get("calendar_id"))
-            db.set_booking_status(old_id, "rescheduled")
-            cancel_reminders(old_id)
-            moved_from = old
-
-    schedule_reminders(booking_id)
+    booking, moved_from, emailed = placed
     clear_state(bid, phone)
-    booking = db.get_booking(booking_id)
-    emailed = customer_mail.booking_confirmed(business, booking, moved_from=moved_from)
     title = "Booking shift ho gayi!" if moved_from else "Booking confirm ho gayi!"
     email_line = f"📧 Confirmation email: {customer_mail.customer_email(business, booking)}\n" if emailed else ""
     return (

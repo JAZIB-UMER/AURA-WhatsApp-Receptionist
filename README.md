@@ -11,8 +11,32 @@ customers over to the owner when needed. Owners manage everything in a web dashb
 | Dashboard (`Dashboard.py`) | Bookings, conversations, escalations, services, settings |
 | Intent model | Fine-tuned XLM-RoBERTa: what the customer wants |
 | Entity model | Fine-tuned XLM-RoBERTa: service, date, time, name |
-| Gemini / Groq Whisper | Backup understanding / voice notes |
+| Conversation engine (`agent.py`) | The booking flows: what to ask next, calendar and opening-hours checks, summary, booking |
+| Natural voice (`responder.py`) | One LLM call per message (Groq `openai/gpt-oss-120b`, then `gpt-oss-20b`, then Gemini) rewrites the engine's reply naturally, checked against its facts |
+| AI agent (`assistant.py`) | Optional mode: an LLM holds the whole conversation and books through AURA's checked tools |
+| Groq Whisper | Voice notes |
 | Redis + SQLite | Conversation memory / businesses, bookings, chats, settings |
+
+### How AURA talks (Admin → Platform settings → "How AURA talks to customers")
+
+- **Hybrid** (default, the CALM pattern: "LLM understands and speaks, flows decide"):
+  1. AURA's trained models (and rules) understand the message; an LLM helps only when they are unsure.
+  2. The step-by-step engine decides what happens and checks everything (calendar, opening hours, summary,
+     a clear yes before booking). Where the customer said something outside the steps ("rates zyada hain",
+     "parking hai?") it leaves `[[ANSWER]]` in its reply.
+  3. One LLM call rewrites the reply naturally in Roman Urdu or English and writes the `[[ANSWER]]` part from
+     the business's facts. The rewrite is checked before sending (same numbers, times, bullet lines, names and
+     services; no "booked" the engine didn't say; English for English customers). If it fails a check or no AI
+     answers, the engine's own reply is sent, so a customer never gets a wrong fact.
+- **AI agent**: the LLM holds the whole conversation and uses tools for real actions (`check_availability`,
+  `prepare_booking` / `confirm_booking`, `prepare_cancel` / `confirm_cancel`, `escalate_to_owner`), with the same
+  rules enforced in code. The most free-form, but 1–3 LLM calls per message: use it with a paid Groq plan.
+- **Classic step-by-step**: the engine's own replies, no rewriting.
+
+Free tiers: Groq allows each model 8,000 tokens a minute and 200,000 a day. Hybrid uses one call of about 700
+tokens per message, so about 8–10 messages a minute per model. When `gpt-oss-120b` is at its limit,
+`gpt-oss-20b` (its own limits) answers, then Gemini. On a paid Groq plan the limits stop mattering
+(about $1 per 1,000 messages).
 
 ## Run with Docker (recommended)
 
@@ -152,6 +176,9 @@ Set `MODEL_DTYPE=float32` in `.env` to run in the original precision.
 
 ```
 python tests/simulate_conversations.py   # full conversations (booking, reschedule, cancel, escalation, ...)
+python tests/test_hybrid.py              # Hybrid mode: one natural rewrite per message, its fact checks
+python tests/test_assistant.py           # the AI agent: tools, safety rules, reply checks, fallback
+python tests/test_ai_replies.py          # language detection and AI replies of the classic engine
 python tests/test_dashboard.py           # dashboard pages (Streamlit AppTest)
 python tests/test_validation.py          # dashboard input checks
 python tests/test_voice.py               # voice notes
@@ -166,5 +193,5 @@ python training/evaluate_ner.py models/entity_model_fp16
 | Where | What |
 |---|---|
 | `.env` | First admin password, ports, image name (and paths when running without Docker) |
-| Dashboard → Platform settings (admin) | Gemini, Groq, Google service account, email server, admin password; WhatsApp server status |
+| Dashboard → Platform settings (admin) | AI agent or classic engine, Gemini, Groq, Google service account, email server, admin password; WhatsApp server status |
 | Dashboard → each business | WhatsApp (QR code), calendar, owner phone and email, hours, services, questions, the business's own email for booking emails to customers (Gmail App Password) |

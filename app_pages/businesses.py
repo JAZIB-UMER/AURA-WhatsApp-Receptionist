@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from app import ui
-from app.services import db, validation
+from app.services import db, manage, validation
 
 if not ui.is_admin():                       # page is only registered for the admin; double-check anyway
     st.error("Admins only.")
@@ -104,3 +104,60 @@ with st.container(border=True):
                          + ("" if calendar_ok else " Its Google Calendar isn't usable yet — see its Settings page."),
                          icon=":material/check_circle:" if calendar_ok else ":material/warning:")
                 st.rerun()
+
+
+# ----------------------------------------------------------------- delete a business (admin, permanent)
+def _close_delete_dialog():
+    st.session_state.pop("biz_delete", None)
+
+
+@st.dialog("Delete business", icon=":material/delete_forever:", on_dismiss=_close_delete_dialog)
+def _delete_dialog(business: dict):
+    counts = db.business_data_counts(business["id"])
+    st.markdown(f"Permanently delete **{business['name']}** and everything stored for it?")
+    st.markdown(f"- {counts['services']} service(s), {counts['bookings']} booking(s), {counts['messages']} chat "
+                f"message(s), {counts['escalations']} escalation(s)\n"
+                "- the owner's login, and its WhatsApp link (customers will get no replies)")
+    st.caption("This can't be undone. Events already in the owner's Google Calendar are not touched. "
+               "To pause a business instead, turn off **Active** on its Settings page.")
+    typed = st.text_input(f"Type the owner login **{business['username']}** to confirm", key="biz_delete_confirm",
+                          autocomplete="off")
+    with st.container(horizontal=True):
+        confirm = st.button("Delete permanently", type="primary", icon=":material/delete_forever:",
+                            key="danger_biz_delete_yes", disabled=typed.strip().lower() != business["username"])
+        keep = st.button("Keep it", key="biz_delete_no")
+    if keep:
+        _close_delete_dialog()
+        st.rerun()
+    if confirm:
+        result = manage.delete_business(business)
+        _close_delete_dialog()
+        st.session_state.pop("biz_delete_confirm", None)
+        if st.session_state.get("business_id") == business["id"]:
+            st.session_state.pop("business_id")          # the sidebar picks another business
+        note = f"{business['name']} deleted."
+        if result["whatsapp"] is False:
+            note += " Its WhatsApp session couldn't be removed from the WhatsApp server (WAHA); it gets no replies."
+        ui.flash(note, ":material/delete_forever:")
+        st.rerun()
+
+
+if businesses:
+    with st.container(border=True):
+        st.subheader("Delete a business", icon=":material/delete_forever:")
+        st.caption("Removes the business and all its data for good. To pause it instead, turn off **Active** on its "
+                   "Settings page.")
+        with st.container(horizontal=True, vertical_alignment="bottom"):
+            names = {b["id"]: f"{b['name']} ({b['username']})" for b in businesses}
+            chosen = st.selectbox("Business", list(names), format_func=lambda i: names[i], key="biz_delete_pick",
+                                  width=320)
+            if st.button("Delete…", icon=":material/delete_forever:", key="danger_biz_delete"):
+                st.session_state.biz_delete = chosen
+
+# The confirmation stays open across reruns until the admin deletes, keeps it, or closes it.
+if st.session_state.get("biz_delete"):
+    target = db.get_business(st.session_state.biz_delete)
+    if target:
+        _delete_dialog(target)
+    else:
+        _close_delete_dialog()

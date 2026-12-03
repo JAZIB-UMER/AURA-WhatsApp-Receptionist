@@ -47,7 +47,7 @@ def check_groq(key: "str | None" = None, model: "str | None" = None):
         return False, f"Groq answered {response.status_code}: {response.text[:120]}"
     models = {m.get("id") for m in response.json().get("data", [])}
     if model not in models:
-        return False, f"The key works, but Groq has no model '{model}'. Try whisper-large-v3."
+        return False, f"The key works, but Groq offers no model '{model}' to this key (see console.groq.com → Models)."
     return True, f"Groq works with model {model}."
 
 

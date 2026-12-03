@@ -838,8 +838,9 @@ check("owner's greeting already asks how to help -> not asked twice, options fol
 db.update_business(clinic2, greeting="")
 CHAT["kia haal hy"] = "Alhamdulillah hum theek hain, aap sunayein!"
 out = chat(FC, "c10", "kia haal hy")
-check("'kia haal hy' -> a friendly answer, then how AURA can help (not a greeting, no booking question)",
-      out.startswith("Alhamdulillah") and "kya madad kar sakta hoon" in out and session(FC, "c10")["intent"] is None)
+check("'kia haal hy' -> a friendly answer, then the options (not asked twice; no booking question)",
+      out.startswith("Alhamdulillah") and "• Appointment booking" in out and "kya madad kar sakta hoon" not in out
+      and session(FC, "c10")["intent"] is None)
 CHAT.pop("kia haal hy")
 out = chat(FC, "c11", "kia haal hy")
 check("Gemini unavailable -> still a friendly answer and the options", "theek hain" in out and "• Timings" in out)
@@ -856,6 +857,73 @@ out = chat(FC, "c12", "Bilal Ahmed")
 check("summary ends with 'Reply *yes*'", "Reply *yes*" in out and "haan" not in out)
 out = chat(FC, "c12", "yes")
 check("'yes' confirms", "confirm ho gayi" in out)
+
+print("41) Objections get a real answer; English customers get English replies")
+CHAT["too much costly yaar"] = "I understand. Our Follow-up Visit is only Rs 1,000 if that suits you better."
+out = chat(FC, "c20", "too much costly yaar")
+check("objection at the start -> a price-aware AI answer, no menu dump", out.startswith("I understand")
+      and "kya madad kar sakta hoon" not in out)
+chat(FC, "c21", "appointment chahiye", "dental")
+CHAT["itna mehenga kyun hai"] = "Dental checkup Rs 1,500 ka hai; Follow-up Visit Rs 1,000 mein hai."
+out = chat(FC, "c21", "itna mehenga kyun hai")
+check("objection while booking -> answered, then the same question again",
+      out.startswith("Dental checkup Rs 1,500") and "*Kab aana chahenge?*" in out)
+chat(FC, "c21", f"{OPEN_DAY_NAME} 3 baje", "Hina Ali")
+CHAT["bohat zyada price hai yar"] = "Samajh sakte hain; discount owner hi de sakte hain."
+out = chat(FC, "c21", "bohat zyada price hai yar")
+check("objection at the summary -> answered, booking still waiting for yes",
+      "discount owner" in out and "*yes* likhein" in out and session(FC, "c21")["pending"]["type"] == "confirm_booking")
+chat(FC, "c21", "rehne do")
+
+real_to_english = agent.to_english
+agent.to_english = lambda text, keep=None: "[EN] " + text           # stands in for the AI translation
+out = chat(FC, "c22", "I would like to book an appointment please")
+check("an English customer gets the reply in English", out.startswith("[EN] *Kaunsi service chahiye?*"))
+out = chat(FC, "c22", "dental")
+check("short replies ('dental') keep the customer's language", out.startswith("[EN]"))
+out = chat(FC, "c23", "kal appointment chahiye")
+check("a Roman Urdu customer gets Roman Urdu (no translation)", not out.startswith("[EN]"))
+agent.to_english = real_to_english
+chat(FC, "c22", "rehne do")
+
+chat(CLINIC, "c30", "appointment chahiye", "checkup", f"{OPEN_DAY_NAME} 6 baje", "Usman Ali")
+CHAT["aap ka address kya hai?"] = "Address ki maloomat hamare paas nahi, owner se pooch lein."
+out = chat(CLINIC, "c30", "aap ka address kya hai?")
+check("a question at the owner's question is NOT saved as the answer (found in a real run)",
+      out.startswith("Address ki maloomat") and "Aap ki age kya hai?" in out and session(CLINIC, "c30")["answers"] == [])
+chat(CLINIC, "c31", "appointment chahiye")
+CHAT["Rates boht zaida hein"] = "Hum samajh sakte hain; checkup sab se kam rate wali service hai."
+out = chat(CLINIC, "c31", "Rates boht zaida hein")
+check("'Rates boht zaida hein' at the service question -> an AI answer + a short question (real WhatsApp chat)",
+      out.startswith("Hum samajh sakte hain") and out.endswith("*Kaunsi service book karein?*")
+      and "list mein nahi" not in out and session(CLINIC, "c31")["failed_turns"] == 0)
+CHAT["acha theek hai lekin parking milegi?"] = "Parking ki maloomat hamare paas nahi, owner se pooch lein."
+out = chat(CLINIC, "c31", "acha theek hai lekin parking milegi?")
+check("any message that isn't an answer goes to the AI first (not only listed words)",
+      out.startswith("Parking ki maloomat"))
+out = chat(CLINIC, "c31", "blah blah")
+check("no AI answer -> the old fixed reply still works", "list mein nahi" in out)
+chat(CLINIC, "c31", "checkup", f"{OPEN_DAY_NAME} 6 baje")
+CHAT["Rates are too high"] = "We understand."
+out = chat(CLINIC, "c31", "Rates are too high")
+check("an objection at the name question is NOT saved as the name",
+      out.startswith("We understand.") and session(CLINIC, "c31")["collected"]["name"] is None)
+chat(CLINIC, "c31", "rehne do")
+for said, kept in [   # real AI replies (Groq) that also asked AURA's next question themselves
+    ("Hum samajhte hain; Haircut sirf Rs 500 ka hai. Aap kaun si service lena chahenge?",
+     "Hum samajhte hain; Haircut sirf Rs 500 ka hai."),
+    ("Sure, take your time, we are here whenever you are ready. Please tell us your name.",
+     "Sure, take your time, we are here whenever you are ready."),
+    ("Theek hai, koi jaldi nahi, aapka naam bata dijiye.", "Theek hai, koi jaldi nahi."),
+    ("We don't have that information; you can ask the owner on this number.",
+     "We don't have that information; you can ask the owner on this number."),
+]:
+    check(f"the AI's own question is dropped (AURA asks it next): {said[:45]!r}",
+          agent._without_own_question(said) == kept)
+
+out = chat(CLINIC, "c30", "never mind")
+check("English 'never mind' stops the booking (was saved as the age in a real run)",
+      session(CLINIC, "c30") is None and "process rok diya" in out)
 
 empty = db.get_business(db.create_business("New Shop", "newshop", "secret6", whatsapp_session="aura_6_test"))
 out = chat(empty, "c5", "services kya hain?")

@@ -202,6 +202,22 @@ def delete_session(token: str):
             conn.execute("DELETE FROM dashboard_sessions WHERE token_hash = ?", (_token_hash(token),))
 
 
+def business_data_counts(business_id: int) -> dict:
+    """How much is stored for a business (shown before deleting it)."""
+    with connect() as conn:
+        return {table: conn.execute(f"SELECT COUNT(*) FROM {table} WHERE business_id = ?", (business_id,)).fetchone()[0]
+                for table in ("services", "bookings", "messages", "escalations")}
+
+
+def delete_business(business_id: int) -> bool:
+    """Permanently delete a business and everything stored for it (services, bookings, chats, escalations,
+    WhatsApp names, owner logins), in one transaction. True if it existed."""
+    with connect() as conn:
+        for table in ("contacts", "messages", "escalations", "bookings", "services", "dashboard_sessions"):
+            conn.execute(f"DELETE FROM {table} WHERE business_id = ?", (business_id,))
+        return conn.execute("DELETE FROM businesses WHERE id = ?", (business_id,)).rowcount == 1
+
+
 def delete_business_sessions(business_id: int):
     """Log an owner out everywhere (password changed / business deactivated)."""
     with connect() as conn:

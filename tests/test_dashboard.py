@@ -459,6 +459,18 @@ at.run()
 check("WhatsApp server down is shown as an error", any("not reachable" in e.value for e in at.error), texts(at))
 WAHA["up"] = True
 at.run()
+check("conversation engine: Hybrid is the default, with a warning while no AI key is saved",
+      config.get("conversation_mode") == "hybrid" and any("classic engine until" in w.value for w in at.warning)
+      and any("one AI call per message" in c.value for c in at.caption))
+mode = at.button_group(key="pf_mode")
+mode.set_value("classic").run()
+check("the admin can switch customers to the classic engine", config.get("conversation_mode") == "classic"
+      and not at.exception)
+at.button_group(key="pf_mode").set_value("ai").run()
+check("... to the AI agent (with its paid-plan note)", config.get("conversation_mode") == "ai"
+      and any("paid (Developer) Groq plan" in c.value for c in at.caption))
+at.button_group(key="pf_mode").set_value("hybrid").run()
+check("... and back to Hybrid", config.get("conversation_mode") == "hybrid")
 
 
 def submit(at, form):
@@ -687,6 +699,36 @@ select_booking(answered)
 check("selected booking lists the answers (question and answer)",
       any("Aap ki age kya hai?" in str(t.value) and "29" in str(t.value) for t in at.table)
       and not at.exception, [str(t.value)[:200] for t in at.table])
+
+# ------------------------------------------------------------------ admin deletes a business
+doomed = db.create_business("Old Shop", "oldshop", "secret123", whatsapp_session="aura_99_old", calendar_id="old@gmail.com")
+db.replace_services(doomed, [{"name": "Repair", "price": 900, "duration_min": 60}])
+db.create_booking(doomed, "923001110000", "Kashif", "Repair", (now + timedelta(days=4)).strftime("%Y-%m-%d"),
+                  "12:00", 60, "EV99")
+db.log_message(doomed, "923001110000", "in", "repair kab ho gi?")
+db.create_escalation(doomed, "923001110000", "human_request", "wants a person")
+WAHA["sessions"]["aura_99_old"] = "WORKING"
+others_before = {b["id"]: db.business_data_counts(b["id"]) for b in db.list_businesses() if b["id"] != doomed}
+at = login(app().run(), "admin", "admin-test-123")
+at.switch_page("app_pages/businesses.py").run()
+at.selectbox(key="biz_delete_pick").set_value(doomed).run()
+by_label(at.button, "Delete…").click().run()
+check("delete asks first and lists what will go", any("Permanently delete" in m.value for m in at.markdown)
+      and any("1 booking(s)" in m.value for m in at.markdown) and db.get_business(doomed), texts(at))
+check("the delete button stays off until the login name is typed", by_label(at.button, "Delete permanently").disabled)
+at.text_input(key="biz_delete_confirm").set_value("oldshopx").run()
+check("a wrong name keeps it off", by_label(at.button, "Delete permanently").disabled)
+by_label(at.button, "Keep it").click().run()
+check("'Keep it' deletes nothing", db.get_business(doomed) is not None and not at.exception)
+by_label(at.button, "Delete…").click().run()
+at.text_input(key="biz_delete_confirm").set_value("oldshop").run()
+by_label(at.button, "Delete permanently").click().run()
+check("business and all its data deleted", db.get_business(doomed) is None
+      and db.business_data_counts(doomed) == {"services": 0, "bookings": 0, "messages": 0, "escalations": 0}
+      and db.login("oldshop", "secret123") is None, db.business_data_counts(doomed))
+check("its WhatsApp session removed from WAHA", "aura_99_old" in WAHA["deleted"])
+check("other businesses untouched", {b["id"]: db.business_data_counts(b["id"]) for b in db.list_businesses()}
+      == others_before and not at.exception, at.exception)
 
 failed = [n for n, ok in CHECKS if not ok]
 print(f"\n{len(CHECKS) - len(failed)}/{len(CHECKS)} checks passed")
