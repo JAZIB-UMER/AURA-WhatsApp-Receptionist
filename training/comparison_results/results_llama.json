@@ -1,0 +1,2372 @@
+{
+  "model": "llama",
+  "label": "Llama 3.2 1B",
+  "model_id": "unsloth/Llama-3.2-1B",
+  "method": "LoRA r=16, alpha=32 (classification head trained fully)",
+  "learning_rate": 0.0002,
+  "seed": 42,
+  "max_len": 96,
+  "batch": 16,
+  "device": "Tesla T4",
+  "smoke_test": false,
+  "notes": [
+    "meta-llama/Llama-3.2-1B not accessible (OSError); used the identical mirror unsloth/Llama-3.2-1B"
+  ],
+  "versions": {
+    "transformers": "5.24.1",
+    "torch": "2.14.1+cu130"
+  },
+  "intent": {
+    "train_minutes": 2.2,
+    "params_total": 1247115264,
+    "params_trained": 11286528,
+    "best_epoch": 2.0,
+    "val_macro_f1": 0.9506490305994529,
+    "test": {
+      "n": 136,
+      "accuracy": 0.9485294117647058,
+      "macro_f1": 0.9593233343233343,
+      "per_intent_f1": {
+        "book_appointment": 0.9523809523809523,
+        "cancel_booking": 0.9615384615384615,
+        "check_availability": 0.9166666666666666,
+        "greeting": 1.0,
+        "price_query": 0.972972972972973,
+        "reschedule": 0.9523809523809523
+      },
+      "errors": [
+        {
+          "text": "Clinic main",
+          "true": "book_appointment",
+          "pred": "other"
+        },
+        {
+          "text": "Hey. Kia ap mujhe bata sakte hain ke hair services ka koi slot khaali hai jisko mai book kar sakun.",
+          "true": "check_availability",
+          "pred": "book_appointment"
+        },
+        {
+          "text": "Salam, can I visit today at 4:30 pm for teeth cleaning?",
+          "true": "check_availability",
+          "pred": "book_appointment"
+        },
+        {
+          "text": "Assalamualaikum.mje confirm karna tha k kia AJ Dr ha",
+          "true": "check_availability",
+          "pred": "other"
+        },
+        {
+          "text": "Yess I want to know...",
+          "true": "price_query",
+          "pred": "check_availability"
+        },
+        {
+          "text": "The appointment which i cancelled , can you please rescheduled it on coming friday?",
+          "true": "reschedule",
+          "pred": "cancel_booking"
+        },
+        {
+          "text": "I have previously cancelled my appointment with doc agar AP ky Liya possible ho to usko rescheduled kar dein on Friday at 12",
+          "true": "reschedule",
+          "pred": "cancel_booking"
+        }
+      ]
+    },
+    "test_noisy": {
+      "n": 124,
+      "accuracy": 0.9435483870967742,
+      "macro_f1": 0.9582018559566671,
+      "errors": [
+        {
+          "text": "hey kya ap mujy bata sakte hain ke hair services ka koi slott khaali hy jisko mai book kr sakun",
+          "true": "check_availability",
+          "pred": "book_appointment"
+        },
+        {
+          "text": "Laptop repairing k liye shop kb khulegi aaj",
+          "true": "check_availability",
+          "pred": "other"
+        },
+        {
+          "text": "salaam, can i visit today at 4:30 pm for teeth cleaning?",
+          "true": "check_availability",
+          "pred": "book_appointment"
+        },
+        {
+          "text": "Assalamualaikum.mje confirm karni tha k kya AJ Dr ha",
+          "true": "check_availability",
+          "pred": "book_appointment"
+        },
+        {
+          "text": "Yess I want to know",
+          "true": "price_query",
+          "pred": "other"
+        },
+        {
+          "text": "the appointment which i cancelled can you please rescheduled it on coming friday",
+          "true": "reschedule",
+          "pred": "cancel_booking"
+        },
+        {
+          "text": "I have previously cancelled my appointment with doc agar AP ky Liya possible ho to usko rescheduled kr den on Friday at 12",
+          "true": "reschedule",
+          "pred": "cancel_booking"
+        }
+      ]
+    },
+    "test_short": {
+      "n": 37,
+      "accuracy": 0.9459459459459459,
+      "macro_f1": 0.9484126984126985,
+      "errors": [
+        {
+          "text": "appointment milegi?",
+          "true": "book_appointment",
+          "pred": "check_availability"
+        },
+        {
+          "text": "doctor se milna hai",
+          "true": "book_appointment",
+          "pred": "check_availability"
+        }
+      ]
+    },
+    "test_other": {
+      "n": 23,
+      "accuracy": 0.9130434782608695,
+      "predicted": {
+        "other": 21,
+        "check_availability": 1,
+        "cancel_booking": 1
+      },
+      "errors": [
+        {
+          "text": "hiring kar rahe ho?",
+          "true": "other",
+          "pred": "check_availability"
+        },
+        {
+          "text": "refund chahiye",
+          "true": "other",
+          "pred": "cancel_booking"
+        }
+      ]
+    },
+    "latency": {
+      "gpu_ms": 31.4,
+      "cpu_ms": 1534.8
+    }
+  },
+  "ner": {
+    "train_minutes": 2.3,
+    "params_total": 1247123474,
+    "params_trained": 11290633,
+    "best_epoch": 5.0,
+    "val_f1": 0.8701298701298702,
+    "word_coverage": {
+      "train": 1.0,
+      "val": 1.0,
+      "test": 1.0,
+      "test_noisy": 1.0
+    },
+    "test": {
+      "precision": 0.842809364548495,
+      "recall": 0.8936170212765957,
+      "f1": 0.8674698795180722,
+      "per_type": {
+        "DATE": {
+          "precision": 0.8877551020408163,
+          "recall": 0.9775280898876404,
+          "f1": 0.9304812834224598,
+          "entities": 89
+        },
+        "NAME": {
+          "precision": 0.59375,
+          "recall": 0.6333333333333333,
+          "f1": 0.6129032258064516,
+          "entities": 30
+        },
+        "SERVICE": {
+          "precision": 0.8529411764705882,
+          "recall": 0.8877551020408163,
+          "f1": 0.87,
+          "entities": 98
+        },
+        "TIME": {
+          "precision": 0.8805970149253731,
+          "recall": 0.9076923076923077,
+          "f1": 0.8939393939393939,
+          "entities": 65
+        }
+      },
+      "n": 136,
+      "errors": [
+        {
+          "tokens": [
+            "Sir",
+            "kal",
+            "5",
+            "baje",
+            "wali",
+            "tuition",
+            "class",
+            "cancel",
+            "kar",
+            "dein",
+            ",",
+            "me",
+            "out",
+            "of",
+            "city",
+            "hoon",
+            "."
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Dr",
+            "Sahab",
+            "kal",
+            "ka",
+            "appointment",
+            "cancel",
+            "kr",
+            "dein",
+            "Usman",
+            "ka",
+            "."
+          ],
+          "true": [
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Dr",
+            "Usman",
+            "ke",
+            "sath",
+            "kal",
+            "10",
+            "am",
+            "ka",
+            "checkup",
+            "cancel",
+            "krna",
+            "hai",
+            "."
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Aaj",
+            "sham",
+            "7",
+            "baje",
+            "physics",
+            "class",
+            "cancel",
+            "karni",
+            "thi"
+          ],
+          "true": [
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Meri",
+            "booking",
+            "khatam",
+            "kr",
+            "dein",
+            "aj",
+            "5",
+            "baje",
+            "ki"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Doctor",
+            "Asif",
+            "ki",
+            "appointment",
+            "cancel",
+            "kar",
+            "den",
+            "Friday",
+            "ki",
+            "."
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-NAME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "MN",
+            "nay",
+            "hair",
+            "cutting",
+            "krani",
+            "ha",
+            ".",
+            "Kindly",
+            "AJ",
+            "sham",
+            "5",
+            "bjy",
+            "ki",
+            "booking",
+            "kr",
+            "ln"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Keratin",
+            "treatment",
+            "k",
+            "liye",
+            "Sunday",
+            "12",
+            "baje",
+            "mera",
+            "time",
+            "confirm",
+            "kr",
+            "dein"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Salam",
+            ",",
+            "Dr",
+            "Tariq",
+            "se",
+            "consultation",
+            "book",
+            "krni",
+            "hai",
+            "aaj",
+            "raat",
+            "9",
+            "baje",
+            "."
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Keratin",
+            "treatment",
+            "ka",
+            "appointment",
+            "book",
+            "krna",
+            "hy",
+            "aj",
+            "6",
+            "bje",
+            "."
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Kal",
+            "sham",
+            "5",
+            "baje",
+            "tuition",
+            "slot",
+            "book",
+            "karna",
+            "hai",
+            "for",
+            "chemistry"
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE"
+          ],
+          "pred": [
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE"
+          ]
+        },
+        {
+          "tokens": [
+            "Tuesday",
+            "5",
+            ":",
+            "30",
+            "pm",
+            "dental",
+            "checkup",
+            "book",
+            "kr",
+            "lein",
+            "Dr",
+            "Ahmed",
+            "se"
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "I-NAME",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "B-NAME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Bike",
+            "tuning",
+            "k",
+            "lye",
+            "sham",
+            "6",
+            "bje",
+            "slot",
+            "mil",
+            "sakti",
+            "h",
+            "?"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Is",
+            "there",
+            "any",
+            "slot",
+            "available",
+            "for",
+            "facial",
+            "today",
+            "evening",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE",
+            "B-DATE",
+            "B-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE",
+            "B-DATE",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Sir",
+            "Usman",
+            "chemistry",
+            "crash",
+            "course",
+            "k",
+            "liye",
+            "slot",
+            "khali",
+            "hai",
+            "weekend",
+            "pe",
+            "?"
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-NAME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "bhai",
+            "aaj",
+            "laptop",
+            "repair",
+            "k",
+            "liye",
+            "koi",
+            "slot",
+            "available",
+            "hai",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Bhai",
+            "laptop",
+            "check",
+            "karwana",
+            "tha",
+            ",",
+            "kia",
+            "ap",
+            "kal",
+            "available",
+            "hain",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "kia",
+            "aaj",
+            "haircut",
+            "k",
+            "liye",
+            "space",
+            "hai",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-DATE",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Aoa",
+            ",",
+            "phone",
+            "repair",
+            "k",
+            "liye",
+            "kal",
+            "subah",
+            "koi",
+            "slot",
+            "available",
+            "hai",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Dr",
+            "Usman",
+            "available",
+            "hain",
+            "aaj",
+            "sham",
+            "ko",
+            "?"
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "mobile",
+            "screen",
+            "replacement",
+            "k",
+            "lye",
+            "kal",
+            "subah",
+            "11",
+            "bje",
+            "space",
+            "hogi",
+            "?"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Is",
+            "there",
+            "any",
+            "appointment",
+            "available",
+            "on",
+            "Friday",
+            "with",
+            "Dr",
+            "Aslam",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-NAME",
+            "I-NAME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "I-NAME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "kia",
+            "physics",
+            "class",
+            "k",
+            "liye",
+            "monday",
+            "ko",
+            "slot",
+            "available",
+            "hai",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Kal",
+            "subah",
+            "11",
+            "bje",
+            "dentist",
+            "checkup",
+            "ke",
+            "liye",
+            "space",
+            "hogi",
+            "?"
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Dentist",
+            "sahab",
+            "kal",
+            "afternoon",
+            "mein",
+            "baithenge",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-SERVICE",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O",
+            "O"
+          ]
+        }
+      ]
+    },
+    "test_noisy": {
+      "precision": 0.8353413654618473,
+      "recall": 0.8524590163934426,
+      "f1": 0.8438133874239351,
+      "per_type": {
+        "DATE": {
+          "precision": 0.8765432098765432,
+          "recall": 0.9102564102564102,
+          "f1": 0.8930817610062893,
+          "entities": 78
+        },
+        "NAME": {
+          "precision": 0.5217391304347826,
+          "recall": 0.46153846153846156,
+          "f1": 0.4897959183673469,
+          "entities": 26
+        },
+        "SERVICE": {
+          "precision": 0.8390804597701149,
+          "recall": 0.8795180722891566,
+          "f1": 0.8588235294117647,
+          "entities": 83
+        },
+        "TIME": {
+          "precision": 0.896551724137931,
+          "recall": 0.9122807017543859,
+          "f1": 0.9043478260869565,
+          "entities": 57
+        }
+      },
+      "n": 105,
+      "errors": [
+        {
+          "tokens": [
+            "phone",
+            "repair",
+            "ka",
+            "appointmnt",
+            "cansel",
+            "kar",
+            "dijiye",
+            "usman",
+            "ke",
+            "name",
+            "pe",
+            "he",
+            "."
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Sir",
+            "kall",
+            "5",
+            "bajay",
+            "wali",
+            "tuition",
+            "class",
+            "cancel",
+            "kar",
+            "dijiye",
+            ",",
+            "me",
+            "out",
+            "of",
+            "city",
+            "hoon",
+            "."
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "dr",
+            "sahab",
+            "kl",
+            "ka",
+            "appt",
+            "cancel",
+            "kr",
+            "dein",
+            "usman",
+            "ka",
+            "."
+          ],
+          "true": [
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Dr",
+            "Usman",
+            "ke",
+            "sath",
+            "kl",
+            "10",
+            "am",
+            "ka",
+            "checkup",
+            "cancell",
+            "krna",
+            "ha",
+            "."
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "aj",
+            "sham",
+            "7",
+            "bajay",
+            "physics",
+            "class",
+            "cancle",
+            "krna",
+            "thi"
+          ],
+          "true": [
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Meri",
+            "boking",
+            "khatam",
+            "kar",
+            "den",
+            "aj",
+            "5",
+            "bajay",
+            "ki"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Doctor",
+            "Asif",
+            "ki",
+            "appointment",
+            "cancel",
+            "kr",
+            "den",
+            "Friday",
+            "ki",
+            "."
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-NAME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "mn",
+            "nay",
+            "hair",
+            "cutting",
+            "krani",
+            "ha",
+            ".",
+            "kindly",
+            "aj",
+            "sham",
+            "5",
+            "bjy",
+            "ki",
+            "bookng",
+            "kr",
+            "ln"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "keratin",
+            "treatment",
+            "k",
+            "liye",
+            "sunday",
+            "12",
+            "baje",
+            "mera",
+            "taim",
+            "confirm",
+            "kr",
+            "dein"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Salam",
+            ",",
+            "Dr",
+            "Tariq",
+            "se",
+            "consultation",
+            "book",
+            "karni",
+            "hy",
+            "aj",
+            "raat",
+            "9",
+            "bajay",
+            "."
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Keratin",
+            "treatment",
+            "ka",
+            "appointmet",
+            "book",
+            "krna",
+            "hy",
+            "aj",
+            "6",
+            "bajay",
+            "."
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "kall",
+            "subah",
+            "bike",
+            "inspection",
+            "k",
+            "liye",
+            "taim",
+            "reserve",
+            "kar",
+            "dain",
+            "."
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Kall",
+            "shaam",
+            "5",
+            "baje",
+            "tuition",
+            "slot",
+            "book",
+            "karna",
+            "he",
+            "for",
+            "chemistry"
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE"
+          ],
+          "pred": [
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE"
+          ]
+        },
+        {
+          "tokens": [
+            "tuesday",
+            "5",
+            ":",
+            "30",
+            "pm",
+            "dental",
+            "checkup",
+            "book",
+            "kar",
+            "lein",
+            "dr",
+            "ahmed",
+            "se"
+          ],
+          "true": [
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "I-NAME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "mera",
+            "car",
+            "tuning",
+            "ka",
+            "slott",
+            "friday",
+            "ko",
+            "3",
+            ":",
+            "00",
+            "pm",
+            "rakh",
+            "lein",
+            ",",
+            "name",
+            "usman",
+            "."
+          ],
+          "true": [
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-NAME",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "sunday",
+            "slott",
+            "confirm",
+            "kr",
+            "dijiye",
+            "math",
+            "demo",
+            "k",
+            "liye"
+          ],
+          "true": [
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Bike",
+            "tuning",
+            "k",
+            "lye",
+            "sham",
+            "6",
+            "baje",
+            "slot",
+            "mil",
+            "sakti",
+            "h",
+            "?"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Kya",
+            "ajj",
+            "space",
+            "hai",
+            "laptop",
+            "repair",
+            "k",
+            "liye",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Sir",
+            "Usman",
+            "chemistry",
+            "crash",
+            "course",
+            "k",
+            "liye",
+            "slott",
+            "khali",
+            "he",
+            "weekend",
+            "pe",
+            "?"
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "I-NAME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "bhaii",
+            "aaj",
+            "laptop",
+            "repair",
+            "k",
+            "liye",
+            "koi",
+            "slots",
+            "available",
+            "he",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Bhae",
+            "laptop",
+            "check",
+            "karwana",
+            "tha",
+            ",",
+            "kya",
+            "ap",
+            "kal",
+            "available",
+            "hn",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-DATE",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "Salam",
+            ",",
+            "kall",
+            "sbh",
+            "dental",
+            "checkup",
+            "ki",
+            "slots",
+            "khali",
+            "he",
+            "?"
+          ],
+          "true": [
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "B-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "kya",
+            "aaj",
+            "haircut",
+            "k",
+            "liye",
+            "space",
+            "he",
+            "?"
+          ],
+          "true": [
+            "O",
+            "B-DATE",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-DATE",
+            "B-DATE",
+            "B-SERVICE",
+            "O",
+            "O",
+            "O",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "dr",
+            "usman",
+            "avail",
+            "hn",
+            "aaj",
+            "sham",
+            "ko",
+            "?"
+          ],
+          "true": [
+            "B-NAME",
+            "I-NAME",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-NAME",
+            "O",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "O",
+            "O"
+          ]
+        },
+        {
+          "tokens": [
+            "mobile",
+            "screen",
+            "replacement",
+            "k",
+            "lye",
+            "kal",
+            "subah",
+            "11",
+            "bajay",
+            "space",
+            "hogi",
+            "?"
+          ],
+          "true": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "B-TIME",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O"
+          ],
+          "pred": [
+            "B-SERVICE",
+            "I-SERVICE",
+            "I-SERVICE",
+            "O",
+            "O",
+            "B-DATE",
+            "O",
+            "I-TIME",
+            "I-TIME",
+            "O",
+            "O",
+            "O"
+          ]
+        }
+      ]
+    }
+  }
+}
